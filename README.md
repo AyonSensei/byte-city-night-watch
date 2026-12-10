@@ -23,7 +23,11 @@ Use the practice JSON from the organizer's ZIP. The replay starts an isolated lo
 
 ## Host
 
-Deploy the included Dockerfile to a host with a public HTTPS endpoint. Set the health check path to /health. The process listens on the PORT environment variable. Use one continuously running instance with one process. Threads share the session registry. Restarting the process loses in-memory sessions, and independent replicas do not share balances. Verify the public URL before submission.
+For Render, create a Blueprint from this private repository and review render.yaml before applying it. The file requests a Free Docker web service and Free PostgreSQL in Singapore, disables automatic code deployments, configures /health and supplies DATABASE_URL through Render's private database reference. Only internal connections can reach the database. Confirm that both plans show Free. Keep the repository private during the round. Verify the public URL before submission.
+
+The Docker build installs psycopg for PostgreSQL. Each accepted sequence is committed to an append-only database journal before its decision can be returned. On startup the service replays accepted events in sequence order, rebuilding balances, reservations, freezes, rule history and duplicate responses before opening its HTTP port. One process owns the database writer lock. An interrupted request that had already committed can be retried without repeating the debit. An interrupted pending request can be retried by its sender.
+
+Free compute can sleep or restart, and database availability and recovery time still matter. Set an external monitor to GET the deployed /health and expect HTTP 200 with JSON status ok. For a local restart test run `python test_recovery.py`. Development without DATABASE_URL uses memory. Render requires DATABASE_URL.
 
 ## Implementation
 

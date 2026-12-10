@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: byte-city-night-watch
+    runtime: docker
+    plan: free
+    branch: main
+    region: singapore
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: night-watch-ledger
+          property: connectionString
+databases:
+  - name: night-watch-ledger
+    plan: free
+    region: singapore
+    ipAllowList: []

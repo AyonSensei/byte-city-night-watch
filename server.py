@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from facts import IN, OUT, fact
 from rules import compile_text, evaluate
+from journal import Journal
 
 FIELDS = {
     "SESSION_START":"config", "SESSION_END":"", "RULES_UPDATE":"rules", "SIM_SWAP":"customer",
@@ -105,6 +106,14 @@ class Night:
             while seq not in self.cache:
                 if self.next_seq in self.pending:
                     signature, event = self.pending.pop(self.next_seq)
+                    if journal is not None:
+                        try:
+                            journal.append(event, signature)
+                        except Exception:
+                            # A lost acknowledgement can mean the write committed. Restart
+                            # and replay the authoritative journal before accepting more work.
+                            os.write(2, b"Journal write failed; restarting for recovery.\n")
+                            os._exit(1)
                     result = self.apply(event)
                     self.cache[self.next_seq] = signature, result, event
                     self.next_seq += 1
@@ -199,6 +208,22 @@ class Night:
 
 
 sessions = {}
+journal = None
+
+
+def recover(url):
+    global journal
+    journal = Journal(url)
+    for (payload,) in journal.events():
+        event = json.loads(payload)
+        sid, seq = event["session_id"], event["seq"]
+        if event["type"] == "SESSION_START" and sid not in sessions:
+            sessions[sid] = Night(event["config"])
+        night = sessions[sid]
+        result = night.apply(event)
+        night.cache[seq] = payload, result, event
+        night.next_seq = seq + 1
+
 registry = threading.Lock()
 
 
@@ -255,4 +280,9 @@ class Server(ThreadingHTTPServer):
 
 
 if __name__ == "__main__":
+    database_url = os.environ.get("DATABASE_URL")
+    if database_url:
+        recover(database_url)
+    elif os.environ.get("RENDER"):
+        raise RuntimeError("Set DATABASE_URL before starting Night Watch on Render")
     Server(("0.0.0.0",int(os.environ.get("PORT",8000))), Handler).serve_forever()
